@@ -24,8 +24,8 @@ short BALL_ORIGINAL_Y = 0x64;
 short BALL_X = BALL_ORIGINAL_X;
 short BALL_Y = BALL_ORIGINAL_Y;
 short BALL_SIZE = 4;
-short BALL_VELOCITY_X = 5;
-short BALL_VELOCITY_Y = 2;
+short BALL_VELOCITY_X = 9;
+short BALL_VELOCITY_Y = 4;
 
 short PADDLE_WIDTH = 5;
 short PADDLE_HEIGHT = 0x1F;
@@ -55,7 +55,7 @@ unsigned char CURRENT_SCENE = 0;
 unsigned char EXITING_GAME = 0;
 unsigned char AI_CONTROLLED = 0;
 short AI_DEADZONE = 0x03; // DW 03h -> margen (px) en el que la IA no mueve la paleta
-short  AI_PADDLE_VELOCITY = 0x02;// DW 02h -> velocidad de la paleta de la IA
+short  AI_PADDLE_VELOCITY = 0x04;// DW 02h -> velocidad de la paleta de la IA
 unsigned char BALL_SERVE_DELAY = 0x12;// DB 12h -> cuadros de espera antes de mover la pelota
 char TEXT_GAME_OVER_TITLE[] = "GAME OVER";
 char TEXT_GAME_OVER_WINNER[] = "Player 0 won!";
@@ -320,7 +320,7 @@ void DrawMainMenu() {
     }
 }
 
-// Was CONCLUDE_EXIT_GAME: INT 10h (back to text mode) + INT 21h AH=4Ch (end the program).
+// Equivalent to CONCLUDE_EXIT_GAME: INT 10h (back to text mode) + INT 21h AH=4Ch (end the program) in Assembly (DOSBox).
 // In Windows we just end the main loop; main() returns and the OS closes the process.
 void ConcludeExitGame(){
     __asm {
@@ -328,7 +328,7 @@ void ConcludeExitGame(){
     }
 }
 
-// Sale de la partida al menu principal con ESC 
+// Exits the game if the ESC key is pressed during gameplay.
 void CheckExitDuringGame() {
     __asm {
         cmp  KEY_PRESSED, 1Bh; se presiono ESC ? (VK_ESCAPE = 1Bh)
@@ -507,7 +507,7 @@ void ReadKeyPressed() {
 
 
 
-// Was MOVE_PADDLES
+// Equivalent to MOVE_PADDLES in Assembly (DOSBox)
 void MovePaddles() {
     __asm {
         ; ---- - Paleta izquierda---- -
@@ -679,7 +679,7 @@ void DrawString() {
     }
 }
 
-// Was DRAW_UI
+// Equivalent to DRAW_UI in Assembly (DOSBox)
 void DrawUI() {
     __asm {
         ; Texto del puntaje del jugador 1
@@ -718,7 +718,7 @@ void DrawUI() {
     }
 }
 
-// Was DRAW_BALL
+// Equivalent to DRAW_BALL in Assembly (DOSBox)
 void DrawBall() {
     __asm {
         mov  cx, BALL_X; columna inicial(x)
@@ -749,7 +749,7 @@ void DrawBall() {
 }
 
 
-// Was DRAW_PADDLES
+// Equivalent to DRAW_PADDLES in Assembly (DOSBox)
 void DrawPaddles() {
     __asm {
         ; ---- - Paleta izquierda---- -
@@ -840,10 +840,9 @@ void RunFrame() {
 }
 
 // ===================== WINDOW (boilerplate) =====================
-
-// Función para que Windows se comunique con la ventana de Juego
+// Function to let Windows communicate with the game window
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    if (msg == WM_DESTROY) {           // el usuario presionó x
+    if (msg == WM_DESTROY) {           // User pressed x
         running = false;
         PostQuitMessage(0);
         return 0;
@@ -888,11 +887,11 @@ void Present(HWND hwnd) {
     BITMAPINFO16 bmi = {};
     bmi.header.biSize = sizeof(BITMAPINFOHEADER);
     bmi.header.biWidth = FB_W;
-    bmi.header.biHeight = -FB_H;      // negative = row 0 at the top, like VGA
+    bmi.header.biHeight = -FB_H;      // Negative = row 0 at the top, like VGA
     bmi.header.biPlanes = 1;
     bmi.header.biBitCount = 8;        // 1 byte per pixel
     bmi.header.biCompression = BI_RGB;
-    bmi.header.biClrUsed = 16;        // our table has 16 colors
+    bmi.header.biClrUsed = 16;        // Our table has 16 colors
     for (int i = 0; i < 16; i++) bmi.colors[i] = EGA_PALETTE[i];
 
     HDC hdc = GetDC(hwnd);
@@ -908,7 +907,7 @@ void Present(HWND hwnd) {
 
 int main()
 {
-    InitFont(); //builds the font table once
+    InitFont(); // Builds the font table once
     HWND hwnd = CreateGameWindow();
     while (running) {
         MSG msg;

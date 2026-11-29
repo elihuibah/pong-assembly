@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="AssemblyApp/AssemblyApp.vcxproj" />
+  <Project Path="AssemblyApp/AssemblyApp.vcxproj" Id="a88727b8-de7c-4c9a-8363-d087beabe926" />
 </Solution>
