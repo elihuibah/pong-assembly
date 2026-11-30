@@ -1,7 +1,81 @@
 #include <windows.h>
+#include <mmsystem.h>                 // functions and MIDI types
+#pragma comment(lib, "winmm.lib")     // links the Windows multimedia library
 #define FB_W 320 //framebuffer width
 #define FB_H 200 //framebuffer height
 #define SCALE 3 //scale factor for the framebuffer
+
+// Sound settings
+unsigned char SOUND_REQUEST = 0; // 0 = no sound, 1 = paddle, 2 = wall, 3 = point (written by assembly)
+HMIDIOUT midi = nullptr;
+int sfxNote = 0, sfxFrames = 0; // current sounding effect and how many frames has left
+
+const int FRAMES_PER_EIGHT = 11;
+
+struct Note {
+    unsigned char pitch;  // MIDI note
+	unsigned char eigths; // how many eighth notes to hold this note
+};
+
+const Note MUSIC[] = {
+    {70,1}, {79,4}, {77,1}, {79,1}, {77,3}, {75,2}, {70,1},
+    {79,2}, {72,1}, {84,2}, {79,1}, {82,3}, {80,2}, {79,1},
+    {77,3}, {79,2}, {74,1}, {75,3}, {72,3}, {70,1},
+    {86,1}, {84,1}, {82,1}, {80,1}, {74,1}, {75,5}
+};
+
+void MidiSend(int status, int data1, int data2) {
+    midiOutShortMsg(midi, status | (data1 << 8) | (data2 << 16));
+}
+
+void UpdateSound() {
+	// Turn off the last effect when its frames are over
+    if (sfxFrames > 0 && --sfxFrames == 0)
+        MidiSend(0x80, sfxNote, 0);
+
+    if (SOUND_REQUEST != 0) {
+		if (sfxFrames > 0) MidiSend(0x80, sfxNote, 0); // cut the last effect if it is still sounding
+        switch (SOUND_REQUEST) {
+        case 1: sfxNote = 83; sfxFrames = 1; break; // paddle: high and short
+        case 2: sfxNote = 71; sfxFrames = 1; break; // wall: more low
+		case 3: sfxNote = 55; sfxFrames = 6; break; // point: low and long
+        }
+        MidiSend(0x90, sfxNote, 110);               // turn on the note
+        SOUND_REQUEST = 0;
+    }
+}
+
+int musicIndex = 0;      // current table note
+int musicFrames = 0;     // frames that fit current note
+int musicNote = 0;       // current sounding note (0 = none)
+
+void UpdateMusic() {
+    if (musicFrames > 0) { // current note still sounding
+        musicFrames--;
+        return;
+    }
+    
+    if (musicNote) MidiSend(0x81, musicNote, 0); // turn off last note
+    const Note& n = MUSIC[musicIndex];
+    musicNote = n.pitch;
+    musicFrames = n.eigths * FRAMES_PER_EIGHT - 1;
+    if (musicNote) MidiSend(0x91, musicNote, 60); // turn on next note
+
+    musicIndex = (musicIndex + 1) % (sizeof(MUSIC) / sizeof(MUSIC[0])); // return to the start
+}
+
+void StopMusic() {
+    if (musicNote) MidiSend(0x81, musicNote, 0);
+    musicNote = 0;
+    musicIndex = 0;
+    musicFrames = 0;
+}
+
+void InitSound() {
+    midiOutOpen(&midi, MIDI_MAPPER, 0, 0, CALLBACK_NULL);
+    MidiSend(0xC0, 80, 0);  // channel 0 (effects): instrument 80 = squared wave, 8-bits like
+    MidiSend(0xC1, 0, 0);   // channel 1 (music): acustic piano
+}
 
 unsigned char framebuffer[FB_W * FB_H]; //framebuffer array that will hold the pixel data
 
@@ -41,6 +115,7 @@ short KEY_O = 0;
 short KEY_L = 0;
 // 1 = key is held down
 bool running = true; // if running is true, the game loop continues; if false, the game loop ends
+
 // Player points
 unsigned char PLAYER_ONE_POINTS = 0; // LEFT PLAYER SCORE
 unsigned char PLAYER_TWO_POINTS = 0; // RIGHT PLAYER SCORE
@@ -374,6 +449,7 @@ void MoveBall() {
          
         GIVE_POINT_TO_PLAYER_ONE :
         inc  PLAYER_ONE_POINTS; puntaje jugador 1 + 1
+            mov SOUND_REQUEST, 03h
             call ResetBallPosition; CALL RESET_BALL_POSITION
             call UpdateTextPlayerOnePoints; CALL UPDATE_TEXT_PLAYER_ONE_POINTS
             cmp  PLAYER_ONE_POINTS, 05h; ¿llego a 5 puntos ?
@@ -382,6 +458,7 @@ void MoveBall() {
 
             GIVE_POINT_TO_PLAYER_TWO :
         inc  PLAYER_TWO_POINTS
+            mov SOUND_REQUEST, 03h
             call ResetBallPosition
             call UpdateTextPlayerTwoPoints
             cmp  PLAYER_TWO_POINTS, 05h
@@ -471,10 +548,12 @@ void MoveBall() {
             jmp  NEG_VELOCITY_X
 
             NEG_VELOCITY_Y :
+        mov SOUND_REQUEST, 02h
         neg  BALL_VELOCITY_Y
             jmp  EXIT_MOVE_BALL; instead of RET
 
             NEG_VELOCITY_X :
+        mov SOUND_REQUEST, 01h
         neg  BALL_VELOCITY_X
 
             EXIT_MOVE_BALL : ; the single exit point
@@ -902,13 +981,11 @@ void Present(HWND hwnd) {
     ReleaseDC(hwnd, hdc);
 }
 
-
-
-
 int main()
 {
     InitFont(); // Builds the font table once
     HWND hwnd = CreateGameWindow();
+    InitSound();
     while (running) {
         MSG msg;
         while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -918,8 +995,17 @@ int main()
         ReadKeys();
         ReadKeyPressed();
         RunFrame();
+        UpdateSound();
+        if (CURRENT_SCENE == 1 && GAME_ACTIVE == 1) {
+            UpdateMusic();
+        }
+        else {
+            StopMusic();
+        }
         Present(hwnd);
         Sleep(55);
     }
+    midiOutReset(midi);
+    midiOutClose(midi);
     return 0;
 }
